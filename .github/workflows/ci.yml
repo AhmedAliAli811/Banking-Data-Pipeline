@@ -55,6 +55,16 @@ jobs:
           EOF
 
 
+
+      - name: Install dbt dependencies
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}/dbt:/usr/app" \
+            -w /usr/app/banking_dbt \
+            -e DBT_PROFILES_DIR=/usr/app/config \
+            ghcr.io/dbt-labs/dbt-snowflake:1.9.0 \
+            deps
+
       - name: Validate dbt project
         run: |
           docker run --rm \
@@ -62,5 +72,4 @@ jobs:
             -w /usr/app/banking_dbt \
             -e DBT_PROFILES_DIR=/usr/app/config \
             ghcr.io/dbt-labs/dbt-snowflake:1.9.0 \
-            bash -c "dbt deps && dbt parse --no-partial-parse"
-
+            parse --no-partial-parse
