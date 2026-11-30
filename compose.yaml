@@ -193,6 +193,7 @@ services:
       - .env
     environment:
       DBT_PROFILES_DIR: /usr/app/config
+      SNOWFLAKE_PRIVATE_KEY_PATH: /usr/app/secrets/snowflake_rsa_key.p8
     profiles:
       - dbt
 
