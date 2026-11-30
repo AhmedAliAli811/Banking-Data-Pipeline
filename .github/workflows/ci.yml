@@ -33,18 +33,32 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Create temporary dbt profile
+        run: |
+          mkdir -p dbt/config
+
+          cat > dbt/config/profiles.yml <<'EOF'
+          banking_dbt:
+            target: ci
+            outputs:
+              ci:
+                type: snowflake
+                account: ci_account
+                user: ci_user
+                role: ci_role
+                warehouse: ci_warehouse
+                database: ci_database
+                schema: PUBLIC
+                threads: 1
+                private_key_path: /tmp/ci_key.p8
+                private_key_passphrase: ci_placeholder
+          EOF
+
       - name: Validate dbt project
         run: |
           docker run --rm \
             -v "${{ github.workspace }}/dbt:/usr/app" \
             -w /usr/app/banking_dbt \
             -e DBT_PROFILES_DIR=/usr/app/config \
-            -e SNOWFLAKE_ACCOUNT=ci_account \
-            -e SNOWFLAKE_USER=ci_user \
-            -e SNOWFLAKE_ROLE=ci_role \
-            -e SNOWFLAKE_WAREHOUSE=ci_warehouse \
-            -e SNOWFLAKE_DATABASE=ci_database \
-            -e SNOWFLAKE_PRIVATE_KEY_PATH=/tmp/ci_key.p8 \
-            -e SNOWFLAKE_PRIVATE_KEY_PASSPHRASE=ci_placeholder \
             ghcr.io/dbt-labs/dbt-snowflake:1.9.0 \
             parse --no-partial-parse
