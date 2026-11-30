@@ -8,7 +8,7 @@ The project combines batch processing and Change Data Capture (CDC). Instead of 
 
 Architecture
 
-"Banking Pipeline Architecture" (docs/images/Project-Architecture%20.jpg)
+"Banking Pipeline Architecture" (docs/images/Project-Architecture.png)
 
 The main data flow is:
 
