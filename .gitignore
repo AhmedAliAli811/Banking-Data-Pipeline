@@ -1,0 +1,29 @@
+﻿# Environment and secrets
+.env
+.env.*
+!.env.example
+secrets/
+dbt/secrets/
+dbt/config/profiles.yml
+dbt/config/.user.yml
+
+# Python
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# dbt generated files
+dbt/banking_dbt/target/
+dbt/banking_dbt/logs/
+dbt/banking_dbt/dbt_packages/
+
+# Local/editor files
+.vscode/
+
+# Airflow logs
+airflow/logs/
+
+# dbt logs
+dbt/logs/

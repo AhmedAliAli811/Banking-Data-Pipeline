@@ -1,0 +1,19 @@
+version: 2
+
+sources:
+  - name: banking_raw
+    database: BANKING_DWH
+    schema: RAW
+
+    tables:
+      - name: raw_cdc_events
+        description: "one record for cdc event"
+        columns:
+         - name: TOPIC 
+         - name: PARTITION_ID
+         - name: KAFKA_OFFSET
+         - name: EVENT  
+         - name: SOURCE_FILE
+         - name: FILE_ROW_NUMBER
+         - name: LOADED_AT
+                  

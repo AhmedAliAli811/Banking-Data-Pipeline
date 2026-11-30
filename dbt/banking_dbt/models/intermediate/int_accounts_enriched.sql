@@ -1,0 +1,24 @@
+{{ config(materialized='view') }}
+
+SELECT
+a.ACCOUNT_ID,
+a.CUSTOMER_ID,
+a.ACCOUNT_NUMBER,
+a.ACCOUNT_TYPE,
+a.CURRENCY,
+a.BALANCE,
+a.STATUS as ACCOUNT_STATUS,
+a.CREATED_AT as ACCOUNT_CREATED_AT,
+a.UPDATED_AT as ACCOUNT_UPDATED_AT,
+
+c.FIRST_NAME,
+c.LasT_NAME,
+c.EMAIL,
+c.PHONE,
+c.DATE_OF_BIRTH,
+c.STATUS as CUSTOMER_STATUS,
+c.CREATED_AT as CUSTOMER_CREATED_AT,
+c.UPDATED_AT as CUSTOMER_UPDATED_AT
+
+from {{ ref('stg_accounts') }} a
+left join {{ ref('stg_customers') }} c on a.CUSTOMER_ID = c.CUSTOMER_ID

@@ -1,0 +1,33 @@
+{{ config(materialized='view') }}
+
+SELECT
+t.TRANSFER_ID,
+t.AMOUNT,
+t.CURRENCY,
+t.STATUS as TRANSFER_STATUS,
+t.REFERENCE_NUMBER,
+t.IDEMPOTENCY_KEY,
+t.DESCRIPTION,
+t.CREATED_AT,
+t.COMPLETED_AT,
+
+t.SOURCE_ACCOUNT_ID,
+source_acc.ACCOUNT_NUMBER as SOURCE_ACCOUNT_NUMBER,
+source_acc.ACCOUNT_TYPE as SOURCE_ACCOUNT_TYPE,
+source_acc.CUSTOMER_ID as SOURCE_CUSTOMER_ID,
+source_acc.FIRST_NAME as SOURCE_CUSTOMER_FIRST_NAME,
+source_acc.LAST_NAME as SOURCE_CUSTOMER_LAST_NAME,
+source_acc.EMAIL as SOURCE_CUSTOMER_EMAIL,
+
+t.DESTINATION_ACCOUNT_ID,
+destination_acc.ACCOUNT_NUMBER as DESTINATION_ACCOUNT_NUMBER,
+destination_acc.ACCOUNT_TYPE as DESTINATION_ACCOUNT_TYPE,
+destination_acc.CUSTOMER_ID as DESTINATION_CUSTOMER_ID,
+destination_acc.FIRST_NAME as DESTINATION_CUSTOMER_FIRST_NAME,
+destination_acc.LAST_NAME as DESTINATION_CUSTOMER_LAST_NAME,
+destination_acc.EMAIL as DESTINATION_CUSTOMER_EMAIL
+
+from {{ ref('stg_transfers') }} t
+
+left join {{ ref('int_accounts_enriched') }} source_acc on t.SOURCE_ACCOUNT_ID = source_acc.ACCOUNT_ID
+left join {{ ref('int_accounts_enriched') }} destination_acc on t.DESTINATION_ACCOUNT_ID = destination_acc.ACCOUNT_ID

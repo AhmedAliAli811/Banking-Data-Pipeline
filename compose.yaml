@@ -1,0 +1,238 @@
+x-airflow-common: &airflow-common
+  image: apache/airflow:3.2.0
+  env_file:
+    - .env
+  working_dir: /opt/airflow/project
+  environment: &airflow-common-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-apiserver:8080/execution/
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${AIRFLOW_DB_USER}:${AIRFLOW_DB_PASSWORD}@postgres:5432/${AIRFLOW_DB_NAME}
+    AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY}
+    AIRFLOW__API__SECRET_KEY: ${AIRFLOW_API_SECRET_KEY}
+    AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET}
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__DAGS_FOLDER: /opt/airflow/dags
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_USERS: "admin:admin"
+    FORWARDED_ALLOW_IPS: "*"
+    SNOWFLAKE_PRIVATE_KEY_PATH: /opt/airflow/project/secrets/snowflake_rsa_key.p8
+    DOCKER_ENV: "true"
+    
+
+    _PIP_ADDITIONAL_REQUIREMENTS: >-
+      dbt-snowflake==1.9.0
+      snowflake-connector-python
+      boto3
+      python-dotenv
+      cryptography
+
+  volumes:
+    - ./airflow/dags:/opt/airflow/dags
+    - ./airflow/logs:/opt/airflow/logs
+    - ./airflow/plugins:/opt/airflow/plugins
+    - ./src:/opt/airflow/project/src
+    - ./dbt:/opt/airflow/project/dbt
+    - ./secrets:/opt/airflow/project/secrets:ro
+
+  user: "${AIRFLOW_UID:-50000}:0"
+  networks:
+    - banking-network
+  depends_on:
+    postgres:
+      condition: service_healthy
+      
+services:
+  postgres:
+    image: postgres:16
+    container_name: banking-postgres
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-banking_source}
+      POSTGRES_USER: ${POSTGRES_USER:-banking_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    ports:
+    - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infrastructure/postgres/init:/docker-entrypoint-initdb.d:ro
+    command:
+      - postgres
+      - -c
+      - wal_level=logical
+      - -c
+      - max_replication_slots=5
+      - -c
+      - max_wal_senders=5
+    shm_size: 128mb
+    mem_limit: 768m
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+    networks:
+      - banking-network
+  kafka:
+    image: apache/kafka:4.3.2
+    container_name: banking-kafka
+
+    hostname: kafka
+
+    ports:
+      - "9092:9092"
+
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list > /dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 60s
+    environment:
+      # KRaft configuration
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:29093
+
+      # Listener configuration
+      KAFKA_LISTENERS: INTERNAL://0.0.0.0:29092,EXTERNAL://0.0.0.0:9092,CONTROLLER://0.0.0.0:29093
+
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,EXTERNAL://localhost:9092
+
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+
+      # Single-node development configuration
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+
+      # Resource configuration
+      KAFKA_HEAP_OPTS: "-Xms256m -Xmx512m"
+      
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+
+    networks:
+      - banking-network
+  
+  connect:
+    image: quay.io/debezium/connect:3.7.1.Final
+    container_name: banking-connect
+    restart: unless-stopped
+    ports:
+      - "8083:8083"
+    environment:
+      BOOTSTRAP_SERVERS: kafka:29092
+      GROUP_ID: 1
+      CONFIG_STORAGE_TOPIC: banking_connect_configs
+      OFFSET_STORAGE_TOPIC: banking_connect_offsets
+      STATUS_STORAGE_TOPIC: banking_connect_status
+
+      CONFIG_STORAGE_REPLICATION_FACTOR: 1
+      OFFSET_STORAGE_REPLICATION_FACTOR: 1
+      STATUS_STORAGE_REPLICATION_FACTOR: 1
+
+      KEY_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+      VALUE_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+      KEY_CONVERTER_SCHEMAS_ENABLE: "false"
+      VALUE_CONVERTER_SCHEMAS_ENABLE: "false"
+      REST_ADVERTISED_HOST_NAME: connect
+      CONNECT_PLUGIN_DISCOVERY: service_load
+      KAFKA_HEAP_OPTS: "-Xms256m -Xmx512m"
+
+    mem_limit: 768m
+
+    depends_on:
+      kafka:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+
+    networks:
+      - banking-network
+
+  minio:
+    image: pgsty/silo:RELEASE.2026-10-26T00-00-00Z
+    container_name: banking-minio
+    restart: unless-stopped
+
+    command: server /data --console-address ":9001"
+
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
+
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+
+    volumes:
+      - minio_data:/data
+
+    mem_limit: 512m
+
+    networks:
+      - banking-network
+
+  dbt:
+    image: ghcr.io/dbt-labs/dbt-snowflake:1.9.latest
+    container_name: banking_dbt
+    working_dir: /usr/app/banking_dbt
+    volumes:
+      - ./dbt:/usr/app
+      - ./secrets:/usr/app/secrets:ro
+    env_file:
+      - .env
+    environment:
+      DBT_PROFILES_DIR: /usr/app/config
+    profiles:
+      - dbt
+
+  airflow-init:
+    <<: *airflow-common
+    container_name: banking-airflow-init
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        airflow db migrate
+    restart: "no"
+    mem_limit: 512m
+  airflow-apiserver:
+    <<: *airflow-common
+    container_name: banking-airflow-apiserver
+    command: ["api-server", "--proxy-headers"]
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    mem_limit: 512m
+
+  airflow-scheduler:
+    <<: *airflow-common
+    container_name: banking-airflow-scheduler
+    command: scheduler
+    restart: unless-stopped
+    mem_limit: 768m
+
+  airflow-dag-processor:
+    <<: *airflow-common
+    container_name: banking-airflow-dag-processor
+    command: dag-processor
+    restart: unless-stopped
+    mem_limit: 512m
+
+volumes:
+  kafka_data:
+  postgres_data:
+  minio_data:
+networks:
+  banking-network:
+    driver: bridge

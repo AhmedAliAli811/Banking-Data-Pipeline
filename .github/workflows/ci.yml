@@ -1,0 +1,50 @@
+
+name: Banking Pipeline CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  python-check:
+    name: Python Syntax Check
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Validate Python syntax
+        run: |
+          python -m compileall -q src airflow test_consumer.py test_snowflake_load.py
+
+  dbt-check:
+    name: dbt Project Validation
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate dbt project
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}/dbt:/usr/app" \
+            -w /usr/app/banking_dbt \
+            -e DBT_PROFILES_DIR=/usr/app/config \
+            -e SNOWFLAKE_ACCOUNT=ci_account \
+            -e SNOWFLAKE_USER=ci_user \
+            -e SNOWFLAKE_ROLE=ci_role \
+            -e SNOWFLAKE_WAREHOUSE=ci_warehouse \
+            -e SNOWFLAKE_DATABASE=ci_database \
+            -e SNOWFLAKE_PRIVATE_KEY_PATH=/tmp/ci_key.p8 \
+            -e SNOWFLAKE_PRIVATE_KEY_PASSPHRASE=ci_placeholder \
+            ghcr.io/dbt-labs/dbt-snowflake:1.9.0 \
+            parse --no-partial-parse

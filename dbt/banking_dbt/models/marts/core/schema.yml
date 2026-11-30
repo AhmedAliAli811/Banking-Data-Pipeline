@@ -1,0 +1,72 @@
+models:
+  - name: fct_transfers
+    columns:
+      - name: TRANSFER_ID
+        tests:
+          - unique
+          - not_null
+
+      - name: TRANSFER_DATE_KEY
+        tests:
+          - not_null
+          - relationships:
+              to: ref('dim_date')
+              field: DATE_KEY
+
+      - name: SOURCE_ACCOUNT_ID
+        tests:
+          - relationships:
+              to: ref('dim_accounts')
+              field: ACCOUNT_ID
+
+      - name: DESTINATION_ACCOUNT_ID
+        tests:
+          - relationships:
+              to: ref('dim_accounts')
+              field: ACCOUNT_ID
+
+  - name: fct_ledger_transactions
+    columns:
+      - name: LEDGER_TRANSACTION_ID
+        tests:
+          - unique
+          - not_null
+
+      - name: TRANSACTION_DATE_KEY
+        tests:
+          - relationships:
+              to: ref('dim_date')
+              field: DATE_KEY
+
+      - name: TRANSFER_ID
+        tests:
+          - relationships:
+              to: ref('fct_transfers')
+              field: TRANSFER_ID
+
+      - name: IS_BALANCED
+        tests:
+          - not_null
+          
+  - name: agg_daily_banking_kpis
+    columns:
+      - name: DATE_KEY
+        tests:
+          - not_null
+          - relationships:
+              to: ref('dim_date')
+              field: DATE_KEY
+
+      - name: CURRENCY
+        tests:
+          - not_null
+
+      - name: TRANSFER_SUCCESS_RATE
+        tests:
+          - dbt_utils.expression_is_true:
+              expression: "between 0 and 100"
+
+      - name: LEDGER_RECONCILIATION_RATE
+        tests:
+          - dbt_utils.expression_is_true:
+              expression: "between 0 and 100"

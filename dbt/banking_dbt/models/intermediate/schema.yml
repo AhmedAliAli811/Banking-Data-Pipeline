@@ -1,0 +1,71 @@
+version: 2
+
+models:
+  - name: int_accounts_enriched
+    columns:
+      - name: ACCOUNT_ID
+        tests:
+          - unique
+          - not_null
+      - name: CUSTOMER_ID
+        tests:
+          - not_null
+          - relationships:
+              to: ref('stg_customers')
+              field: CUSTOMER_ID
+
+  - name: int_transfers_enriched
+    columns:
+      - name: TRANSFER_ID
+        tests:
+          - unique
+          - not_null
+      - name: SOURCE_ACCOUNT_ID
+        tests:
+          - relationships:
+              to: ref('int_accounts_enriched')
+              field: ACCOUNT_ID
+      - name: DESTINATION_ACCOUNT_ID
+        tests:
+          - relationships:
+              to: ref('int_accounts_enriched')
+              field: ACCOUNT_ID
+
+  - name: int_ledger_entries_enriched
+    columns:
+      - name: LEDGER_ENTRY_ID
+        tests:
+          - unique
+          - not_null
+      - name: LEDGER_TRANSACTION_ID
+        tests:
+          - not_null
+          - relationships:
+              to: ref('stg_ledger_transactions')
+              field: LEDGER_TRANSACTION_ID
+      - name: ACCOUNT_ID
+        tests:
+          - not_null
+          - relationships:
+              to: ref('int_accounts_enriched')
+              field: ACCOUNT_ID
+
+  - name: int_ledger_transactions_enriched
+    columns:
+      - name: LEDGER_TRANSACTION_ID
+        tests:
+          - unique
+          - not_null
+
+  - name: int_account_balances
+    columns:
+      - name: ACCOUNT_ID
+        tests:
+          - unique
+          - not_null
+      - name: CUSTOMER_ID
+        tests:
+          - not_null
+          - relationships:
+              to: ref('stg_customers')
+              field: CUSTOMER_ID
