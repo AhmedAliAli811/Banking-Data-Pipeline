@@ -186,8 +186,8 @@ The project was developed on Windows using Docker Desktop, Docker Compose, and P
 ### 1. Clone the Repository
 
 ```bash
-git clone <YOUR_GITHUB_REPOSITORY_URL>
-cd <YOUR_REPOSITORY_FOLDER>
+git clone https://github.com/AhmedAliAli811/Banking-Data-Pipeline
+cd "Banking Pipeline"
 ```
 
 ### 2. Configure Environment Variables
